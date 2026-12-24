@@ -4,7 +4,7 @@ Onceover reads a small kitchen's supplier bills and won't let it pay the same on
 
 [![The film: a bill comes in twice, and the two copies turn into one](media/preview.webp)](media/onceover-promo.mp4)
 
-[Watch the film with sound](media/onceover-promo.mp4) (30 seconds)
+[Watch the film with sound](media/onceover-promo.mp4) (30 seconds), or [try it](https://onceover-bills.vercel.app). There is nothing to sign in to.
 
 ![Onceover, with the bill you paid lying under the one that just came in](media/onceover-cover.png)
 
@@ -74,6 +74,6 @@ npm run test:ui     # the real page in Chrome: fast taps, Back, keyboard, eight 
 - It was built around the layouts of the six invented suppliers here. It looks for words like *Invoice no.*, *Due* and *Total*, so an unusual bill can come out with gaps. It says what is missing and lets you fix it.
 - English bills in US dollars only.
 - It moves no money. *Mark as paid* is a note that you paid.
-- It has run against a local Supabase, with two people approving the same bill at the same moment. It has not been used by a real kitchen or run in production.
+- It has run against a local Supabase, with two people approving the same bill at the same moment. The demo online keeps everything in your browser's memory. No real kitchen has used it.
 - Adding people and kitchens is done in Supabase, there is no screen for it.
 - Tansy Lane Kitchen, its suppliers and every bill are made up.

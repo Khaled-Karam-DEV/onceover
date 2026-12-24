@@ -124,10 +124,10 @@ function OnTable({ bill, twin, phase, step, lit, way }: { bill: Bill; twin: Twin
     <motion.div className="on" initial={still ? { opacity: 0 } : from} animate={{ x: 0, y: 0, rotate: 0, scale: 1, opacity: 1 }} transition={still ? quick : { ...slide, delay: way.current === 'swap' ? 0 : 0.14 }}
       custom={way} variants={{ exit: (w: { current: Way }) => exits(still ? 'still' : w.current) }} exit="exit" onAnimationComplete={(v) => { if (v !== 'exit') setDown(true) }}>
       <AnimatePresence>
-        {over && <Under key="old" now={page} old={old} twin={twin} landed={phase === 'matched'} onLanded={() => step(id, 'matched')} />}
+        {over && <Under key="old" now={page} old={old} twin={twin} landed={phase === 'matched'} apart={apart} onLanded={() => step(id, 'matched')} />}
       </AnimatePresence>
       <motion.div ref={sheet} className={phase === 'matched' ? 'top grab' : 'top'} drag={phase === 'matched' ? (wide ? true : 'x') : false} dragSnapToOrigin dragMomentum={false} dragElastic={1} dragTransition={{ bounceStiffness: 260, bounceDamping: 32 }}
-        animate={apart && over ? { x: '14%', y: '-3%', rotate: 3 } : { x: 0, y: 0, rotate: 0 }} transition={slide}>
+        animate={apart && over ? { x: '8%', y: '-2%', rotate: 0 } : { x: 0, y: 0, rotate: 0 }} transition={slide}>
         <Sheet page={page} stock={bill.status} alt={`The bill from ${bill.supplier ?? 'an unknown supplier'}`}>
           {page && phase !== 'landing' && !over && order.map((k, i) => page.at[k] && <i key={k} className={lit === k ? 'window lit' : 'window'} style={{ ...place(page.at[k], page), animationDelay: phase === 'reading' ? `${i * EACH}s` : '-9s' }} />)}
           {over && phase === 'matched' && oddOnes(old, page).map((b, i) => <i key={i} className="window odd" style={place(b, page, 4)} />)}
@@ -165,7 +165,7 @@ function Later({ after, onDone }: { after: number; onDone: () => void }) {
  * The bill we already have, sliding in under the new one: roughly there, a push, then one more until the two are one.
  * The outer box moves like a hand would. The inner one holds the exact fit worked out from the words.
  */
-function Under({ now, old, twin, landed, onLanded }: { now: Page; old: Page; twin: Twin; landed: boolean; onLanded: () => void }) {
+function Under({ now, old, twin, landed, apart, onLanded }: { now: Page; old: Page; twin: Twin; landed: boolean; apart: boolean; onLanded: () => void }) {
   const f = useMemo(() => fit(old.words, now.words), [old, now])
   const [straight] = useState(landed)
   return (
@@ -173,9 +173,12 @@ function Under({ now, old, twin, landed, onLanded }: { now: Page; old: Page; twi
       animate={straight ? { x: 0 } : { x: ['150%', '6%', '6%', '1.8%', '1.8%', '0%'], y: ['-5%', '3%', '3%', '-0.9%', '-0.9%', '0%'], rotate: [9, 4.2, 4.2, -1.1, -1.1, 0] }}
       transition={straight ? undefined : { duration: 2.1, times: [0, 0.4, 0.45, 0.66, 0.72, 1], ease: [[0.16, 1, 0.3, 1], 'linear', nudge, 'linear', nudge] }}
       exit={{ x: '130%', rotate: 5, transition: { duration: 0.4, ease: [0.6, 0, 0.8, 0.4] } }} onAnimationComplete={() => { if (!landed) onLanded() }}>
+      {/* Both give way, so neither ends up on the buttons. */}
+      <motion.div initial={false} animate={apart ? { x: '-4%', y: '1%', rotate: -3 } : { x: 0, y: 0, rotate: 0 }} transition={slide}>
       <div style={{ transformOrigin: '0 0', transform: `translate(${(f.x / now.width) * 100}%, ${(f.y / now.height) * 100}%) scale(${(f.k * old.width) / now.width})` }}>
         <Sheet page={old} stock={twin.bill.status} alt={`The bill you already have, number ${twin.bill.number}`} />
       </div>
+      </motion.div>
     </motion.div>
   )
 }

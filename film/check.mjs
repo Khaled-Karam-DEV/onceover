@@ -76,7 +76,8 @@ test('the sheet comes off, and slides back by itself', {}, async (p, u) => {
   await p.waitForTimeout(300); const x = await at(), b = await p.locator('.top').boundingBox()
   await p.mouse.move(b.x + 200, b.y + 300); await p.mouse.down(); await p.mouse.move(b.x + 320, b.y + 340, { steps: 6 }); ok(await at() > x + 60, 'it follows the hand')
   await p.mouse.up(); await p.waitForTimeout(1400); same(await at(), x, 'it goes back')
-  await u.press('Pull them apart'); await p.waitForTimeout(800); ok(await at() > x + 40, 'the button does the same'); await u.press('Lay it back')
+  await u.press('Pull them apart'); await p.waitForTimeout(800); ok(await at() > x + 40, 'the button does the same')
+  ok(await p.evaluate(() => { const l = document.querySelector('.body').getBoundingClientRect().left; return [...document.querySelectorAll('.on .sheet')].every((e) => e.getBoundingClientRect().right <= l) }), 'and leaves the figures and buttons clear'); await u.press('Lay it back')
 })
 test('correcting the number of a bill we have clears it', {}, async (p, u) => {
   await u.title('Two prices'); await u.thumb('Ostrander'); await u.title('You paid this'); await u.press('The number is wrong')

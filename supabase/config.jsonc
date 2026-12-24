@@ -1,0 +1,7 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "onceover",
+  "db": { "major_version": 17 },
+  // People are added by hand, see the README. Nobody signs themselves up to a kitchen's bills.
+  "auth": { "enabled": true, "site_url": "http://127.0.0.1:5173", "enable_signup": false }
+}

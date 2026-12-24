@@ -69,6 +69,7 @@ export function Bills({ onFiles, onSample }: { onFiles: (files: FileList) => voi
   )
 }
 
+/** The next five are enough to pick from. The count says how many are under them. */
 function Pile({ bills, onPick, onFiles, onSample }: { bills: Bill[]; onPick: (b: Bill) => void; onFiles: (f: FileList) => void; onSample: () => void }) {
   const { repo, bills: all } = useBook()
   const tried = all!.some((b) => b.number === 'QP 912')
@@ -76,7 +77,7 @@ function Pile({ bills, onPick, onFiles, onSample }: { bills: Bill[]; onPick: (b:
     <aside className="pile" aria-label="Waiting">
       <ul>
         <AnimatePresence mode="popLayout" initial={false}>
-          {bills.map((b, i) => (
+          {bills.slice(0, 5).map((b, i) => (
             <motion.li key={b.id} layout="position" transition={slide} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0 } }} style={{ rotate: [-2.2, 1.6, -0.8, 2][i % 4] }}>
               <Thumb bill={b} onPick={onPick} />
             </motion.li>

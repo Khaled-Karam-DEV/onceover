@@ -3,12 +3,12 @@
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 
 const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
-const PORT = 4179, URL_ = `http://localhost:${PORT}/`
+const WAIT = 20000, PORT = 4179, URL_ = `http://localhost:${PORT}/`
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { stdio: 'ignore' })
 for (let i = 0; i < 100; i++) { try { await fetch(URL_); break } catch { await new Promise((r) => setTimeout(r, 100)) } }
 const chrome = process.env.CHROME ?? ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(existsSync)
@@ -21,7 +21,7 @@ const same = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), `${what
 
 /** What a person would see and do. */
 const on = (p) => ({
-  title: (text) => p.locator('.head h1', { hasText: text }).last().waitFor({ timeout: 9000 }),
+  title: (text) => p.locator('.head h1', { hasText: text }).last().waitFor({ timeout: WAIT }),
   press: (text) => p.getByRole('button', { name: text, exact: true }).click(),
   thumb: (name) => p.locator('.thumb', { hasText: name }).first().click(),
   counts: () => p.evaluate(() => [...document.querySelectorAll('nav a')].slice(0, 2).map((a) => Number(a.querySelector('span')?.textContent ?? 0))),
@@ -78,6 +78,18 @@ test('the sheet comes off, and slides back by itself', {}, async (p, u) => {
   await p.mouse.up(); await p.waitForTimeout(1400); same(await at(), x, 'it goes back')
   await u.press('Pull them apart'); await p.waitForTimeout(800); ok(await at() > x + 40, 'the button does the same')
   ok(await p.evaluate(() => { const l = document.querySelector('.body').getBoundingClientRect().left; return [...document.querySelectorAll('.on .sheet')].every((e) => e.getBoundingClientRect().right <= l) }), 'and leaves the figures and buttons clear'); await u.press('Lay it back')
+})
+test('on a slow machine, a bill we have never offers to be paid first', {}, async (p, u) => {
+  await u.title('Two prices'); await (await p.context().newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: 6 })
+  await p.evaluate(() => {
+    window.seen = []
+    const look = () => { const h = [...document.querySelectorAll('.head h1')].at(-1)?.textContent, a = document.querySelector('.acts'); seen.push([h, a && !a.inert ? a.textContent : '']) }
+    new MutationObserver(look).observe(document.querySelector('main'), { subtree: true, childList: true, attributes: true, characterData: true })
+  })
+  await u.press('Add to pay list'); await p.locator('.pair').waitFor(); await p.waitForTimeout(500)
+  const seen = await p.evaluate(() => seen), asked = seen.findIndex(([h]) => h.startsWith('Haven')), told = seen.findIndex(([h]) => h.startsWith('You paid'))
+  ok(asked >= 0 && told > asked, `the answer came before the question: ${told}, ${asked}`)
+  same(seen.filter(([h, a]) => /^(Haven|You paid)/.test(h) && a.includes('Add to pay list')).length, 0, 'offered to pay it')
 })
 test('correcting the number of a bill we have clears it', {}, async (p, u) => {
   await u.title('Two prices'); await u.thumb('Ostrander'); await u.title('You paid this'); await u.press('The number is wrong')
@@ -150,10 +162,10 @@ test('nothing for an accessibility checker to say', { reducedMotion: 'reduce' },
 const only = process.argv[2], list = tests.filter((t) => !only || t.name.includes(only))
 let failed = 0
 const queue = Array.from({ length: Number(process.env.TIMES ?? 1) }, () => list).flat()
-await Promise.all(Array.from({ length: 6 }, async () => {
+await Promise.all(Array.from({ length: Math.min(6, Math.max(2, availableParallelism() - 1)) }, async () => {
   for (let t; (t = queue.shift());) {
     const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...t.opts }), p = await c.newPage(), errors = []
-    p.setDefaultTimeout(9000)
+    p.setDefaultTimeout(WAIT)
     p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
     try { await p.goto(URL_); await t.f(p, on(p)); same(errors, [], 'page errors'); console.log('ok   ', t.name) } catch (e) { failed++; console.log('FAIL ', t.name, '\n      ', e.message.split('\n').slice(0, 4).join('\n       ')) }
     await c.close()

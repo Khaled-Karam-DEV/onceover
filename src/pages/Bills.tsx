@@ -32,6 +32,8 @@ export function Bills({ onFiles, onSample }: { onFiles: (files: FileList) => voi
   const bill = bills.find((b) => b.id === (held ?? id)) ?? waiting[0]
   const twin = useMemo(() => (bill?.status === 'new' ? twinOf(bill, bills) : null), [bill, bills])
   const phase: Phase = !bill ? 'read' : got.get(bill.id) ?? (bill.status !== 'new' ? 'read' : still ? (twin ? 'matched' : 'read') : 'landing')
+  // Read, but the old one isn't under it yet. Until it is, there is no answer to show and nothing to press.
+  const told: Phase = phase === 'read' && twin ? 'matching' : phase
   const step = useCallback((id: string, p: Phase) => { got.set(id, p); redraw((n) => n + 1) }, [])
   const [lit, setLit] = useState<string | null>(null)
 
@@ -63,8 +65,8 @@ export function Bills({ onFiles, onSample }: { onFiles: (files: FileList) => voi
         </AnimatePresence>
         {!bill && <Empty onFiles={onFiles} />}
       </div>
-      <Head bill={bill} twin={twin} phase={phase} />
-      {bill && <Body key={bill.id} bill={bill} twin={twin} phase={phase} order={orderOf(bill)} onLit={setLit} held={held !== null} leave={leave} />}
+      <Head bill={bill} twin={twin} phase={told} />
+      {bill && <Body key={bill.id} bill={bill} twin={twin} phase={told} order={orderOf(bill)} onLit={setLit} held={held !== null} leave={leave} />}
     </main>
   )
 }
@@ -100,7 +102,7 @@ function Thumb({ bill, onPick }: { bill: Bill; onPick: (b: Bill) => void }) {
 
 function OnTable({ bill, twin, phase, step, lit, way }: { bill: Bill; twin: Twin | null; phase: Phase; step: (id: string, p: Phase) => void; lit: string | null; way: { current: Way } }) {
   const { page, failed } = usePage(bill)
-  const { page: old } = usePage(twin?.bill)
+  const { page: old, failed: lost } = usePage(twin?.bill)
   const still = useReducedMotion(), wide = useWide()
   const sheet = useRef<HTMLDivElement>(null)
   const [down, setDown] = useState(phase !== 'landing')
@@ -115,7 +117,8 @@ function OnTable({ bill, twin, phase, step, lit, way }: { bill: Bill; twin: Twin
   const id = bill.id
   useEffect(() => { if (down && page && phase === 'landing') step(id, 'reading') }, [down, page, phase, step, id])
   useEffect(() => { if (failed && phase === 'landing') step(id, 'read') }, [failed, phase, step, id])
-  useEffect(() => { if (phase === 'read' && twin && old) step(id, still ? 'matched' : 'matching') }, [phase, twin, old, still, step, id])
+  // If either paper can't be drawn there is nothing to lay over, so it goes straight to the answer.
+  useEffect(() => { if (phase === 'read' && twin && (old || lost)) step(id, still || lost || failed ? 'matched' : 'matching') }, [phase, twin, old, lost, failed, still, step, id])
   // Once nothing matches any more, after a corrected number, the old sheet has no business here.
   useEffect(() => { if (!twin && (phase === 'matching' || phase === 'matched')) step(id, 'read') }, [twin, phase, step, id])
   const over = twin && old && page && (phase === 'matching' || phase === 'matched')

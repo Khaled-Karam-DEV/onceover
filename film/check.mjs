@@ -103,7 +103,7 @@ test('dropping a PDF anywhere', {}, async (p, u) => {
 })
 test('only a keyboard', {}, async (p, u) => {
   await u.title('Two prices')
-  const tabTo = async (text) => { for (let i = 0; i < 40; i++) { await p.keyboard.press('Tab'); if ((await u.focus())?.startsWith(text)) return } throw new Error(`Tab never reached ${text}`) }
+  const tabTo = async (text) => { const been = []; for (let i = 0; i < 40; i++) { await p.keyboard.press('Tab'); been.push(await u.focus()); if (been.at(-1)?.startsWith(text)) return } throw new Error(`Tab never reached ${text}, only ${[...new Set(been)].join(' | ')}`) }
   await tabTo('Fix a figure'); const ring = await p.evaluate(() => getComputedStyle(document.activeElement).outlineWidth); same(ring, '3px', 'focus ring')
   await p.keyboard.press('Enter'); same(await p.evaluate(() => document.activeElement.value), '20931', 'the form takes focus')
   await p.keyboard.press('Escape'); same(await u.focus(), 'Fix a figure', 'and gives it back')
@@ -148,7 +148,7 @@ test('nothing for an accessibility checker to say', { reducedMotion: 'reduce' },
 
 const only = process.argv[2], list = tests.filter((t) => !only || t.name.includes(only))
 let failed = 0
-const queue = [...list]
+const queue = Array.from({ length: Number(process.env.TIMES ?? 1) }, () => list).flat()
 await Promise.all(Array.from({ length: 6 }, async () => {
   for (let t; (t = queue.shift());) {
     const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...t.opts }), p = await c.newPage(), errors = []

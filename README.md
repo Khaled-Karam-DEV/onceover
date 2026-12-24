@@ -8,6 +8,17 @@ Onceover reads a small kitchen's supplier bills and won't let it pay the same on
 
 ![Onceover, with the bill you paid lying under the one that just came in](media/onceover-cover.png)
 
+## At a glance
+
+| | |
+| --- | --- |
+| **For** | A kitchen or small business that buys from many suppliers |
+| **The problem** | The same bill, arriving twice, gets paid twice |
+| **Runs on** | Web, phone and desktop |
+| **Built with** | React, TypeScript, Motion, pdf.js, Supabase (PostgreSQL) |
+| **Tested** | 101 automated checks, run on every push. [![CI](https://github.com/Khaled-Karam-DEV/onceover/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Khaled-Karam-DEV/onceover/actions/workflows/ci.yml) |
+| **About** | A personal project, with no client behind it |
+
 ## What's in it
 
 The same bill often arrives twice, once on paper and once by email, with its number written another way. Someone types in both, and both get paid.
@@ -70,7 +81,8 @@ npm run test:ui     # the real page in Chrome: fast taps, Back, keyboard, eight 
 
 ## Good to know
 
-- It reads PDFs that hold text, which is what suppliers send by email. A photo or a scan is only a picture: you still see it, but you type in the figures.
+- It reads PDFs that hold text, which is what suppliers send by email. A photo or a scan is only a picture: you still see it, but you type in the supplier, number, dates and total. There is no way to type in its lines yet.
+- It reads the first page of a PDF. Later pages aren't read or shown.
 - It was built around the layouts of the six invented suppliers here. It looks for words like *Invoice no.*, *Due* and *Total*, so an unusual bill can come out with gaps. It says what is missing and lets you fix it.
 - English bills in US dollars only.
 - It moves no money. *Mark as paid* is a note that you paid.

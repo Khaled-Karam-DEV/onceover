@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import numbers from './numbers.json'
-import { allMoves, gapOf, movesIn, numberKey, twinOf } from './rules'
+import suppliers from './suppliers.json'
+import { allMoves, gapOf, movesIn, numberKey, supplierKey, twinOf } from './rules'
 import type { Bill } from './types'
 
 let n = 0
@@ -8,11 +9,18 @@ const bill = (b: Partial<Bill>): Bill => ({ id: `b${n++}`, status: 'to_pay', sup
 
 it.each(numbers)('%s is %s', (written, key) => expect(numberKey(written)).toBe(key))
 
+it.each(suppliers)('%s is %s', (written, key) => expect(supplierKey(written!)).toBe(key))
+
 describe('the same bill', () => {
   const paid = bill({ number: 'INV-4471', status: 'paid' })
   it('is found however its number is written', () => expect(twinOf(bill({ number: '4471', total: 1, status: 'new' }), [paid])).toEqual({ kind: 'same', bill: paid }))
   it('is found when the supplier is written another way', () => expect(twinOf(bill({ number: '4471', supplier: 'PELL AND SONS' }), [paid])?.kind).toBe('same'))
-  it("isn't another supplier's bill with that number", () => expect(twinOf(bill({ number: '4471', supplier: 'Corvid' }), [paid])).toBeNull())
+  it("isn't another supplier's bill with that number", () => expect(twinOf(bill({ number: '4471', supplier: 'Corvid', total: 1 }), [paid])).toBeNull())
+  it('is asked about when the number and total match under another name', () => {
+    const b = bill({ number: '4471', supplier: 'Pell Produce Ltd', date: '2027-09-01' })
+    expect(twinOf(b, [paid])).toEqual({ kind: 'alike', bill: paid })
+    expect(twinOf({ ...b, differentFrom: paid.id }, [paid])).toBeNull()
+  })
   it("isn't a bill that was put aside or never added", () => {
     for (const status of ['new', 'aside'] as const) expect(twinOf(bill({ number: '4471' }), [{ ...paid, status }])).toBeNull()
   })

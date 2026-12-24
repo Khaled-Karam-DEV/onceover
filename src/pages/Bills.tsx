@@ -30,7 +30,10 @@ export function Bills({ onFiles, onSample }: { onFiles: (files: FileList) => voi
   const way = useRef<Way>('swap')
   const waiting = bills.filter((b) => b.status === 'new')
   const bill = bills.find((b) => b.id === (held ?? id)) ?? waiting[0]
-  const twin = useMemo(() => (bill?.status === 'new' ? twinOf(bill, bills) : null), [bill, bills])
+  // Told it's another bill, and the total still has to be looked at. Both answers go in together.
+  const [other, setOther] = useState<{ bill: string; from: string } | null>(null)
+  const different = other && other.bill === bill?.id ? other.from : null
+  const twin = useMemo(() => (bill?.status === 'new' ? twinOf(different ? { ...bill, differentFrom: different } : bill, bills) : null), [bill, bills, different])
   const phase: Phase = !bill ? 'read' : got.get(bill.id) ?? (bill.status !== 'new' ? 'read' : still ? (twin ? 'matched' : 'read') : 'landing')
   // Read, but the old one isn't under it yet. Until it is, there is no answer to show and nothing to press.
   const told: Phase = phase === 'read' && twin ? 'matching' : phase
@@ -52,6 +55,7 @@ export function Bills({ onFiles, onSample }: { onFiles: (files: FileList) => voi
     // Long enough to see the paper change colour before it goes.
     if (done && how === 'pay' && !still) await new Promise((r) => setTimeout(r, 380))
     setHeld(null)
+    if (done) setOther(null)
     if (done) { go('/bills'); document.querySelector<HTMLElement>('.head')?.focus({ preventScroll: true }) }
   }
   const pick = (b: Bill) => { way.current = 'swap'; go(`/bills/${b.id}`) }
@@ -66,7 +70,8 @@ export function Bills({ onFiles, onSample }: { onFiles: (files: FileList) => voi
         {!bill && <Empty onFiles={onFiles} />}
       </div>
       <Head bill={bill} twin={twin} phase={told} />
-      {bill && <Body key={bill.id} bill={bill} twin={twin} phase={told} order={orderOf(bill)} onLit={setLit} held={held !== null} leave={leave} />}
+      {bill && <Body key={bill.id} bill={bill} twin={twin} phase={told} order={orderOf(bill)} onLit={setLit} held={held !== null} leave={leave} different={different}
+        onDifferent={(from) => { setOther(from ? { bill: bill.id, from } : null); if (from) document.querySelector<HTMLElement>('.head')?.focus({ preventScroll: true }) }} />}
     </main>
   )
 }

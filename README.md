@@ -16,7 +16,7 @@ Onceover reads a small kitchen's supplier bills and won't let it pay the same on
 | **The problem** | The same bill, arriving twice, gets paid twice |
 | **Runs on** | Web, phone and desktop |
 | **Built with** | React, TypeScript, Motion, pdf.js, Supabase (PostgreSQL) |
-| **Tested** | 101 automated checks, run on every push. [![CI](https://github.com/Khaled-Karam-DEV/onceover/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Khaled-Karam-DEV/onceover/actions/workflows/ci.yml) |
+| **Tested** | 127 automated checks, run on every push. [![CI](https://github.com/Khaled-Karam-DEV/onceover/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Khaled-Karam-DEV/onceover/actions/workflows/ci.yml) |
 | **About** | A personal project, with no client behind it |
 
 ## What's in it
@@ -64,7 +64,7 @@ insert into members (kitchen_id, user_id) select k.id, u.id from k, auth.users u
 The rules live in the database, not in the page:
 
 - A supplier can have one live bill with a given number. `INV-4471`, `inv 4471` and `04471` are the same number. A unique index holds this, so it stands when two people press at once.
-- A bill with another number but the same supplier and total within 45 days has to be called a different bill by a person, and that is written down.
+- A bill with another number but the same supplier and total within 45 days has to be called a different bill by a person, and that is written down. So does one with the same number and total under another supplier's name.
 - People see only their own kitchen, and nobody writes to the tables directly.
 - A paid bill can't be changed. A payment can be undone the same day, and that leaves a trace.
 
@@ -82,7 +82,7 @@ npm run test:ui     # the real page in Chrome: fast taps, Back, keyboard, eight 
 ## Good to know
 
 - It reads PDFs that hold text, which is what suppliers send by email. A photo or a scan is only a picture: you still see it, but you type in the supplier, number, dates and total. There is no way to type in its lines yet.
-- It reads the first page of a PDF. Later pages aren't read or shown.
+- It reads the first page of a PDF, and says so when there are more.
 - It was built around the layouts of the six invented suppliers here. It looks for words like *Invoice no.*, *Due* and *Total*, so an unusual bill can come out with gaps. It says what is missing and lets you fix it.
 - English bills in US dollars only.
 - It moves no money. *Mark as paid* is a note that you paid.

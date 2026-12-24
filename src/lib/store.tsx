@@ -1,5 +1,6 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Refused, type Bill, type Repo } from '../data/types'
+import { turns } from './turns'
 import { wrong } from './words'
 
 export interface Note { id: number; text: string; undo?: () => void }
@@ -11,8 +12,8 @@ interface Book {
   busy: boolean
   note: Note | null
   load(): Promise<void>
-  /** Runs one change at a time. Says what went wrong, and answers whether it went through. */
-  run(f: () => Promise<Bill>, says?: { text: string; undo?: (b: Bill) => Promise<Bill> }): Promise<Bill | null>
+  /** Runs one change at a time. Says what went wrong, and answers whether it went through. A second tap is let go, a dropped file has to wait. */
+  run(f: () => Promise<Bill>, says?: { text: string; undo?: (b: Bill) => Promise<Bill> }, wait?: boolean): Promise<Bill | null>
   tell(text: string): void
   hush(): void
 }
@@ -26,7 +27,7 @@ export function BookProvider({ repo, children }: { repo: Repo; children: ReactNo
   const [failed, setFailed] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<Note | null>(null)
-  const lock = useRef(false), n = useRef(0)
+  const turn = useRef(turns()), n = useRef(0)
   const tell = useCallback((text: string, undo?: () => void) => setNote({ id: ++n.current, text, undo }), [])
   const load = useCallback(async () => {
     try { const all = await repo.list(); setBills(all); setFailed(null) } catch (e) { setFailed(explain(e)) }
@@ -40,10 +41,9 @@ export function BookProvider({ repo, children }: { repo: Repo; children: ReactNo
     return () => document.removeEventListener('visibilitychange', back)
   }, [repo, load])
 
-  const run = useCallback<Book['run']>(async (f, says) => {
+  const run = useCallback<Book['run']>((f, says, wait) => turn.current(async () => {
     // A second tap lands here before React has drawn the button as busy.
-    if (lock.current) return null
-    lock.current = true; setBusy(true)
+    setBusy(true)
     try {
       const b = await f()
       setBills((all) => (all!.some((o) => o.id === b.id) ? all!.map((o) => (o.id === b.id ? b : o)) : [...all!, b]))
@@ -53,8 +53,8 @@ export function BookProvider({ repo, children }: { repo: Repo; children: ReactNo
       tell(explain(e))
       if (e instanceof Refused && ['locked', 'same_bill', 'looks_alike'].includes(e.code)) void load()
       return null
-    } finally { lock.current = false; setBusy(false) }
-  }, [load, tell])
+    } finally { setBusy(false) }
+  }, wait), [load, tell])
 
   const book = useMemo<Book>(() => ({ repo, bills, failed, busy, note, load, run, tell, hush: () => setNote(null) }), [repo, bills, failed, busy, note, load, run, tell])
   return <Context value={book}>{children}</Context>

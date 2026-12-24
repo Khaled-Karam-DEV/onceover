@@ -9,7 +9,9 @@ export function numberKey(number: string): string {
   const bare = plain.replace(/^(INVOICE|INV|BILL)*(NO)?(?=[0-9])/, '')
   return bare.replace(/(^|[A-Z])0+(?=[0-9])/g, '$1')
 }
-export const supplierKey = (name: string) => name.toUpperCase().replace(/&/g, 'AND').replace(/[^A-Z0-9]/g, '')
+const PLAIN: Record<string, string> = { ø: 'o', ł: 'l', đ: 'd', ı: 'i', æ: 'ae', œ: 'oe', ß: 'ss', '&': 'and' }
+/** Café Roma and CAFE ROMA are one supplier. The SQL has this rule too, and both run suppliers.json. */
+export const supplierKey = (name: string) => name.normalize('NFKD').toLowerCase().replace(/[øłđıæœß&]/g, (c) => PLAIN[c]!).toUpperCase().replace(/[^A-Z0-9]/g, '')
 
 export const daysBetween = (a: Day, b: Day) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000)
 
@@ -26,12 +28,14 @@ export interface Twin { kind: 'same' | 'alike'; bill: Bill }
 /** A bill we already owe or have paid that this one repeats, or could be mistaken for. */
 export function twinOf(b: Bill, all: Bill[]): Twin | null {
   if (!b.supplier || !b.number) return null
-  const theirs = all.filter((o) => o.id !== b.id && counts(o) && supplierKey(o.supplier!) === supplierKey(b.supplier!))
+  const live = all.filter((o) => o.id !== b.id && counts(o)), theirs = live.filter((o) => supplierKey(o.supplier!) === supplierKey(b.supplier!))
   const same = theirs.find((o) => numberKey(o.number!) === numberKey(b.number!))
   if (same) return { kind: 'same', bill: same }
   const alike = theirs
     .filter((o) => o.total === b.total && b.date && Math.abs(daysBetween(o.date!, b.date)) <= LOOKS_BACK)
     .sort((x, y) => Math.abs(daysBetween(x.date!, b.date!)) - Math.abs(daysBetween(y.date!, b.date!)))
+    // Or the same number and total, with the supplier's name read or written another way.
+    .concat(live.filter((o) => !theirs.includes(o) && o.total === b.total && numberKey(o.number!) === numberKey(b.number!)))
   // One answer is enough. A standing order has a look-alike every week.
   if (!alike.length || alike.some((o) => o.id === b.differentFrom)) return null
   return { kind: 'alike', bill: alike[0] }

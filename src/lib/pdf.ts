@@ -2,7 +2,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { read, type Reading, type Word } from '../data/read'
 import { Refused, type Bill, type Repo } from '../data/types'
 
-export interface Page extends Reading { words: Word[]; width: number; height: number; image: string }
+export interface Page extends Reading { words: Word[]; width: number; height: number; image: string; /** How many the PDF has. Only the first is read. */ pages: number }
 
 export const MOST_BYTES = 10 * 1024 * 1024
 
@@ -38,7 +38,7 @@ export async function openPdf(bytes: ArrayBuffer): Promise<Page> {
     canvas.getContext('2d')
     await page.render({ canvas, viewport, background: 'rgba(0,0,0,0)' }).promise
     const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done))
-    return { ...read(words), words, width, height, image: URL.createObjectURL(blob!) }
+    return { ...read(words), words, width, height, image: URL.createObjectURL(blob!), pages: doc.numPages }
   } finally { void doc.loadingTask.destroy() }
 }
 

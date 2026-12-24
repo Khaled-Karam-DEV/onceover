@@ -92,6 +92,7 @@ tfoot th { text-align: left; font-weight: 620; } tfoot th, tfoot td { border-top
 .strips { position: relative; height: 44px; isolation: isolate; overflow: hidden; border-radius: 3px; }
 .strips > i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; mix-blend-mode: multiply; }
 .strips.small { width: 92px; height: 14px; flex: none; }
+.pages { margin-top: 16px; font-weight: 550; }
 .gap { margin-top: 16px; } .gap .strips { height: 26px; } .gap p { display: flex; justify-content: space-between; margin-top: 8px; }
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 26px; transition: opacity .2s; } .acts.wait { opacity: 0; }
 .pair { isolation: isolate; font-size: 17px; }

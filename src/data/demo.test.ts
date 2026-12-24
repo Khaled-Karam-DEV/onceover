@@ -30,6 +30,10 @@ describe('the demo keeps the same rules as the database', () => {
     await expect(repo.approve(b.id, {})).rejects.toThrow('gap')
     await expect(repo.approve(b.id, { gap: true })).resolves.toMatchObject({ status: 'to_pay' })
   })
+  it('only writes down a gap that was there', async () => {
+    await expect(repo.approve((await find('pell-20931')).id, { gap: true })).resolves.toMatchObject({ gapAccepted: false })
+    await expect(repo.approve((await find('harbor-7720')).id, { gap: true })).resolves.toMatchObject({ gapAccepted: true })
+  })
   it('pays once, and undoes only today', async () => {
     const b = await find('fennimore-2207')
     const both = await Promise.allSettled([repo.pay(b.id), repo.pay(b.id)])

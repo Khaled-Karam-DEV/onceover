@@ -16,7 +16,7 @@ function Online({ repo }: { repo: ReturnType<typeof supabaseRepo> }) {
   useEffect(() => { void repo.session.signedIn().then(setInside) }, [repo])
   if (inside === null) return null
   if (!inside) return <SignIn session={repo.session} onIn={() => setInside(true)} />
-  return <BookProvider repo={repo}><App onSignOut={() => void repo.session.signOut().then(() => setInside(false))} /></BookProvider>
+  return <BookProvider repo={repo}><App onSignOut={() => repo.session.signOut().then(() => setInside(false))} /></BookProvider>
 }
 
 const root = createRoot(document.getElementById('root')!)

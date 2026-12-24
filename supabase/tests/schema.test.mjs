@@ -19,7 +19,7 @@ const refused = (p, code) => assert.rejects(p, (e) => { assert.match(e.message, 
 const facts = (f = {}) => ({ supplier: 'Ostrander Dairy', number: 'INV-4471', date: '2027-03-04', due: '2027-03-18', lines: [{ name: 'Butter', qty: 12, price: 2460, amount: 29520 }], extras: [{ name: 'Delivery', amount: 1800 }], total: 31320, ...f })
 const add = (f, who = ines) => call(who, 'add_bill', kitchen, facts(f), `${kitchen}/a.pdf`)
 let n = 0
-const fresh = (f) => add({ supplier: `Supplier ${++n}`, ...f })
+const fresh = (f) => add({ supplier: `Supplier ${++n}`, number: `N-${n}`, ...f })
 
 before(async () => {
   await db.exec(sql('auth_stub.sql'))
@@ -31,6 +31,10 @@ before(async () => {
 
 test('writes a number the same way the app does', async () => {
   for (const [written, key] of JSON.parse(sql('../../src/data/numbers.json'))) assert.equal((await db.query('select public.number_key($1) k', [written])).rows[0].k, key, written)
+})
+
+test('writes a supplier the same way the app does', async () => {
+  for (const [written, key] of JSON.parse(sql('../../src/data/suppliers.json'))) assert.equal((await db.query('select public.supplier_key($1) k', [written])).rows[0].k, key, written)
 })
 
 describe('one bill, once', () => {
@@ -47,7 +51,7 @@ describe('one bill, once', () => {
     await refused(db.query(`update public.bills set status = 'to_pay' where id = $1`, [b.id]), 'one_bill_once')
   })
   test("another supplier may use that number, and so may another kitchen's bill", async () => {
-    const b = await fresh()
+    const b = await fresh({ number: '4471', total: 100, lines: [], extras: [] })
     assert.equal((await call(ines, 'approve_bill', b.id)).status, 'to_pay')
     const theirs = await call(eve, 'add_bill', other, facts(), `${other}/a.pdf`)
     assert.equal((await call(eve, 'approve_bill', theirs.id)).status, 'to_pay')
@@ -58,7 +62,7 @@ describe('one bill, once', () => {
     assert.equal((await call(ines, 'approve_bill', b.id)).status, 'to_pay')
   })
   test('a bill taken off the pay list makes room for it again', async () => {
-    const a = await fresh(), b = await add({ supplier: `Supplier ${n}` })
+    const a = await fresh(), b = await add({ supplier: `Supplier ${n}`, number: `N-${n}` })
     await call(ines, 'approve_bill', a.id); await refused(call(ines, 'approve_bill', b.id), 'same_bill')
     await call(ines, 'bring_back', a.id); await call(ines, 'approve_bill', b.id)
     await refused(call(ines, 'approve_bill', a.id), 'same_bill')
@@ -74,15 +78,33 @@ describe('bills that need a person', () => {
     const { rows } = await db.query(`select by_user, note from public.trail where bill_id = $1 and did = 'approved'`, [b.id])
     assert.deepEqual(rows, [{ by_user: tom, note: { different_from: a.id } }])
   })
+  test('the same number and total under another name is asked about, whatever the date', async () => {
+    const a = await fresh({ number: 'R-88' }), b = await add({ supplier: 'Someone Else', number: 'r88', date: '2027-09-01' })
+    await call(ines, 'approve_bill', a.id); await refused(call(ines, 'approve_bill', b.id), 'looks_alike')
+    assert.equal((await call(ines, 'approve_bill', b.id, a.id)).different_from, a.id)
+  })
+  test('an accent is not another supplier', async () => {
+    const a = await add({ supplier: 'Café Roma', number: 'C1' }), b = await add({ supplier: 'CAFE ROMA', number: 'C-1', total: 5, lines: [], extras: [] })
+    await call(ines, 'approve_bill', a.id); await refused(call(ines, 'approve_bill', b.id), 'same_bill')
+  })
+  test('a gap is written down only when there is one', async () => {
+    const b = await call(ines, 'approve_bill', (await fresh()).id, null, true); assert.equal(b.gap_accepted, false)
+    const { rows } = await db.query(`select note from public.trail where bill_id = $1 and did = 'approved'`, [b.id]); assert.deepEqual(rows, [{ note: {} }])
+  })
+  test('saying it is another bill does not wave the total through', async () => {
+    const a = await fresh({ total: 33320 }), b = await add({ supplier: `Supplier ${n}`, number: 'other', total: 33320 })
+    await call(ines, 'approve_bill', a.id, null, true); await refused(call(ines, 'approve_bill', b.id, a.id), 'gap')
+    const done = await call(ines, 'approve_bill', b.id, a.id, true); assert.deepEqual([done.different_from, done.gap_accepted], [a.id, true])
+  })
   test('saying it differs from some other bill is no answer', async () => {
     const x = await fresh(), a = await fresh({ number: '1' }), b = await add({ supplier: `Supplier ${n}`, number: '2' })
     await call(ines, 'approve_bill', a.id)
     await refused(call(ines, 'approve_bill', b.id, x.id), 'looks_alike')
   })
   test('one answer settles a standing order, however many weeks came before', async () => {
-    const weeks = [await fresh({ number: '1', date: '2027-02-19' })]
+    const weeks = [await fresh({ number: 'W1', date: '2027-02-19' })]
     await call(ines, 'approve_bill', weeks[0].id)
-    for (const [number, date] of [['2', '2027-02-26'], ['3', '2027-03-05'], ['4', '2027-03-12']]) {
+    for (const [number, date] of [['W2', '2027-02-26'], ['W3', '2027-03-05'], ['W4', '2027-03-12']]) {
       const b = await add({ supplier: `Supplier ${n}`, number, date })
       await refused(call(ines, 'approve_bill', b.id), 'looks_alike')
       await call(ines, 'approve_bill', b.id, weeks.at(-1).id)
@@ -90,7 +112,7 @@ describe('bills that need a person', () => {
     }
   })
   test('46 days apart is not a look-alike', async () => {
-    const a = await fresh({ number: '1', date: '2027-01-01' }), b = await add({ supplier: `Supplier ${n}`, number: '2', date: '2027-02-16' })
+    const a = await fresh({ number: 'M1', date: '2027-01-01' }), b = await add({ supplier: `Supplier ${n}`, number: 'M2', date: '2027-02-16' })
     await call(ines, 'approve_bill', a.id); await call(ines, 'approve_bill', b.id)
   })
   test('a total that is not the sum of its lines has to be accepted', async () => {

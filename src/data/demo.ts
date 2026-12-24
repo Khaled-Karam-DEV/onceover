@@ -58,7 +58,7 @@ export function demoRepo(read: (pdf: ArrayBuffer) => Promise<Pick<Awaited<Return
     correct: (id, facts) => change(id, ['new'], () => ({ ...facts, gapAccepted: false, differentFrom: null })),
     approve: (id, { different, gap }) => change(id, ['new'], (b) => {
       if (missing(b).length) throw new Refused('incomplete')
-      const asked = { ...b, differentFrom: different ?? b.differentFrom, gapAccepted: gap ?? b.gapAccepted }
+      const asked = { ...b, differentFrom: different ?? b.differentFrom, gapAccepted: gapOf(b) !== 0 && (gap ?? b.gapAccepted) }
       const twin = twinOf(asked, bills)
       if (twin) throw new Refused(twin.kind === 'same' ? 'same_bill' : 'looks_alike')
       if (gapOf(b) !== 0 && !asked.gapAccepted) throw new Refused('gap')

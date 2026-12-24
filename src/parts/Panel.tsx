@@ -1,7 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import { gapOf, missing, movesIn, sumOf, type Move, type Twin } from '../data/rules'
+import { gapOf, missing, movesIn, sumOf, supplierKey, type Move, type Twin } from '../data/rules'
 import type { Bill } from '../data/types'
+import { usePage } from '../lib/hooks'
 import { quick, slide } from '../lib/motion'
 import { useBook } from '../lib/store'
 import { count, long, money, short, when } from '../lib/words'
@@ -23,6 +24,7 @@ function finding(b: Bill, twin: Twin | null, phase: Phase, all: Bill[], today: s
     const o = twin.bill, spelled = o.number !== b.number ? ' Only the number is written another way.' : ''
     return o.status === 'paid' ? [`You paid this on ${s(o.paidOn!)}`, `It’s the same bill.${spelled}`] : ['You already have this one', `It’s on your pay list.${spelled}`]
   }
+  if (twin && supplierKey(twin.bill.supplier!) !== supplierKey(b.supplier!)) return ['Same bill, another name?', `${twin.bill.supplier} charged ${money(b.total!)} too, under the same number. What differs is lit up.`]
   if (twin) return ['Same amount, new bill?', `${b.supplier} also charged ${money(b.total!)} on ${s(twin.bill.date!)}. What differs is lit up.`]
   const gone = missing(b)
   if (gone.length) return ['Some of it is missing', `We couldn’t find the ${gone.join(', the ').replace(/, the ([^,]*)$/, ' or the $1')}. Type it in from the paper.`]
@@ -49,9 +51,11 @@ export function Head({ bill, twin, phase }: { bill: Bill | undefined; twin: Twin
   )
 }
 
-export function Body({ bill: b, twin, phase, order, held, onLit, leave }: {
+export function Body({ bill: b, twin, phase, order, held, onLit, leave, different, onDifferent }: {
   bill: Bill; twin: Twin | null; phase: Phase; order: string[]; held: boolean; onLit: (key: string | null) => void
   leave: (how: 'pay' | 'aside', f: () => Promise<Bill>, says: string) => void
+  /** The bill a person has just said this one isn't. */
+  different: string | null; onDifferent: (id: string | null) => void
 }) {
   const { bills, repo, run, busy } = useBook()
   const [editing, setEditing] = useState(false)
@@ -67,19 +71,20 @@ export function Body({ bill: b, twin, phase, order, held, onLit, leave }: {
   const verdict = phase === 'matched' ? twin : null
   const gap = gapOf(b), moves = b.status === 'new' ? movesIn(b, bills!) : []
 
-  const approve = (answers = {}) => leave('pay', () => repo.approve(b.id, answers), `${b.supplier}, ${money(b.total!)}, is on your pay list`)
+  const { page } = usePage(b)
+  const approve = (answers = {}) => leave('pay', () => repo.approve(b.id, { ...(different && { different }), ...answers }), `${b.supplier}, ${money(b.total!)}, is on your pay list`)
   const aside = () => leave('aside', () => repo.aside(b.id), 'Put aside. It won’t be paid')
   const fix = (label = 'Fix a figure', main = false) => <button data-fix className={main ? 'main' : 'link'} onClick={() => setEditing(true)}>{label}</button>
   const putAside = (label = 'Put it aside', main = false) => <button className={main ? 'main' : 'link'} disabled={busy} onClick={aside}>{label}</button>
 
-  if (editing) return <Editor bill={b} busy={busy} onClose={() => setEditing(false)} onSave={async (facts) => { if (await run(() => repo.correct(b.id, facts))) setEditing(false) }} />
+  if (editing) return <Editor bill={b} busy={busy} onClose={() => setEditing(false)} onSave={async (facts) => { if (await run(() => repo.correct(b.id, facts))) { onDifferent(null); setEditing(false) } }} />
 
   let acts
   if (b.status === 'to_pay') acts = <><button className="main" disabled={busy} onClick={() => void run(() => repo.pay(b.id), { text: `Marked ${b.supplier} as paid`, undo: () => repo.unpay(b.id) })}>Mark as paid</button><button className="link" disabled={busy} onClick={() => void run(() => repo.back(b.id))}>Take it off the list</button></>
   else if (b.status === 'paid') acts = b.paidOn === today ? <button className="link" disabled={busy} onClick={() => void run(() => repo.unpay(b.id))}>Undo the payment</button> : null
   else if (b.status === 'aside') acts = <button className="main" disabled={busy} onClick={() => void run(() => repo.back(b.id))}>Bring it back</button>
   else if (verdict?.kind === 'same') acts = <>{putAside('Put it aside', true)}{fix('The number is wrong')}</>
-  else if (verdict) acts = <><button className="main" disabled={busy} onClick={() => approve({ different: verdict.bill.id, gap: true })}>It’s a different bill</button>{putAside('It’s the same, put it aside')}</>
+  else if (verdict) acts = <><button className="main" disabled={busy} onClick={() => (gap ? onDifferent(verdict.bill.id) : approve({ different: verdict.bill.id }))}>It’s a different bill</button>{putAside('It’s the same, put it aside')}</>
   else if (missing(b).length) acts = <>{fix('Type in the rest', true)}{putAside()}</>
   else if (gap) acts = <>{putAside('Put it aside', true)}<button className="link" disabled={busy} onClick={() => approve({ gap: true })}>Pay {money(b.total!)} anyway</button>{fix()}</>
   else acts = <><button className="main" disabled={busy} onClick={() => approve()}>Add to pay list</button>{fix()}{putAside()}</>
@@ -94,6 +99,7 @@ export function Body({ bill: b, twin, phase, order, held, onLit, leave }: {
       ) : (
         <Figures b={b} phase={phase} order={order} moves={moves} gap={b.status === 'new' && shown ? gap : 0} onLit={onLit} />
       )}
+      {b.status === 'new' && page && page.pages > 1 && <p className="pages">This PDF has {page.pages} pages. Only the first was read, so look at the rest before you pay.</p>}
       <div className={shown ? 'acts' : 'acts wait'} inert={!shown}>{acts}</div>
     </section>
   )

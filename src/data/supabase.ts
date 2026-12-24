@@ -77,7 +77,13 @@ export function supabaseRepo(url: string, key: string): Repo & { session: Sessio
         kitchen = null
         return !error
       },
-      signOut: async () => { await db.auth.signOut(); kitchen = null },
+      // Only here. The same person may still be at work on another machine.
+      async signOut() {
+        await db.auth.signOut({ scope: 'local' })
+        // It works without a connection too. If the session is somehow still here, nobody should think it's gone.
+        if ((await db.auth.getSession()).data.session) throw new Refused('offline')
+        kitchen = null
+      },
     },
   }
 }

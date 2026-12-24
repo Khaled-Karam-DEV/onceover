@@ -20,8 +20,10 @@ create function public.number_key(number text) returns text language sql immutab
     regexp_replace(regexp_replace(upper(number), '[^A-Z0-9]', '', 'g'), '^(INVOICE|INV|BILL)*(NO)?(?=[0-9])', ''),
     '(^|[A-Z])0+(?=[0-9])', '\1', 'g')
 $$;
+-- Café Roma and CAFE ROMA are one supplier. Both copies of this one run src/data/suppliers.json.
 create function public.supplier_key(name text) returns text language sql immutable strict parallel safe set search_path = '' as $$
-  select regexp_replace(replace(upper(name), '&', 'AND'), '[^A-Z0-9]', '', 'g')
+  select regexp_replace(upper(regexp_replace(regexp_replace(regexp_replace(regexp_replace(translate(normalize(name, NFKD), 'øØłŁđĐı', 'oOlLdDi'),
+    '[æÆ]', 'ae', 'g'), '[œŒ]', 'oe', 'g'), '[ßẞ]', 'ss', 'g'), '&', 'and', 'g')), '[^A-Z0-9]', '', 'g')
 $$;
 
 create type public.bill_status as enum ('new', 'to_pay', 'paid', 'aside');
@@ -147,16 +149,20 @@ create function public.approve_bill(bill uuid, different uuid default null, gap 
 declare b public.bills := private.take(bill, 'new'); alike uuid[];
 begin
   if coalesce(b.supplier_key, '') = '' or coalesce(b.number_key, '') = '' or b.date is null or b.total is null then raise exception 'incomplete'; end if;
-  -- One at a time per supplier, or two look-alikes could each miss the other.
-  perform pg_advisory_xact_lock(hashtextextended(b.kitchen_id::text || b.supplier_key, 0));
+  -- One at a time per kitchen, or two look-alikes could each miss the other.
+  perform pg_advisory_xact_lock(hashtextextended(b.kitchen_id::text, 0));
   if exists (select 1 from public.bills o where o.kitchen_id = b.kitchen_id and o.supplier_key = b.supplier_key and o.number_key = b.number_key and o.status in ('to_pay', 'paid')) then
     raise exception 'same_bill';
   end if;
   select array_agg(o.id) into alike from public.bills o
-  where o.kitchen_id = b.kitchen_id and o.supplier_key = b.supplier_key and o.status in ('to_pay', 'paid')
-    and o.total = b.total and abs(o.date - b.date) <= 45;
+  where o.kitchen_id = b.kitchen_id and o.status in ('to_pay', 'paid') and o.total = b.total
+    -- The same supplier with another number, or the same number under another supplier's name.
+    and case when o.supplier_key = b.supplier_key then abs(o.date - b.date) <= 45 else o.number_key = b.number_key end;
   if alike is not null and (different is null or different <> all (alike)) then raise exception 'looks_alike'; end if;
-  if jsonb_array_length(b.lines) > 0 and private.sum_of(b.lines) + private.sum_of(b.extras) <> b.total and not coalesce(gap, false) then raise exception 'gap'; end if;
+  if jsonb_array_length(b.lines) > 0 and private.sum_of(b.lines) + private.sum_of(b.extras) <> b.total then
+    if not coalesce(gap, false) then raise exception 'gap'; end if;
+  else gap := false; -- nothing to accept, whatever the page says
+  end if;
   update public.bills set status = 'to_pay', different_from = (select o.id from public.bills o where o.id = different and o.kitchen_id = b.kitchen_id), gap_accepted = coalesce(gap, false)
   where id = b.id returning * into b;
   perform private.note(b, 'approved', jsonb_strip_nulls(jsonb_build_object('different_from', b.different_from, 'gap_accepted', nullif(b.gap_accepted, false))));

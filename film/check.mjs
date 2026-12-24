@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { chromium } from 'playwright-core'
 
 const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
@@ -107,6 +108,33 @@ test('files that are not bills', {}, async (p, u) => {
 })
 test('the sample is a bill that is already on the list', {}, async (p, u) => {
   await u.title('Two prices'); await u.press('Try a sample bill'); await u.title('You already have this one'); same(await u.counts(), [5, 3], 'counts')
+})
+/** A bill of our own making, chosen like any other file. */
+const bring = async (p, { from, no, line, total, pages = 1 }) => {
+  const d = await PDFDocument.create(), font = await d.embedFont(StandardFonts.Helvetica), s = d.addPage([612, 792])
+  const put = (t, x, y, size = 11) => s.drawText(t, { x, y, size, font })
+  put(from, 50, 720, 26); put('Invoice no.', 50, 660); put(no, 150, 660); put('Date', 50, 640); put('Mar 12, 2027', 150, 640)
+  for (const [i, t] of ['Item', 'Qty', 'Price', 'Amount'].entries()) put(t, [50, 300, 400, 500][i], 580)
+  for (const [i, t] of ['House espresso', '1', line, line].entries()) put(t, [50, 300, 400, 500][i], 555)
+  put('Total', 400, 500, 13); put(total, 500, 500, 13)
+  for (let i = 1; i < pages; i++) d.addPage([612, 792])
+  await p.locator('.pile input').setInputFiles({ name: `${no}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(await d.save()) })
+}
+test('another bill with a wrong total: two questions, two answers', {}, async (p, u) => {
+  await u.title('Two prices'); await bring(p, { from: 'Corvid Coffee', no: '131', line: '300.00', total: '312.00' })
+  await u.title('Same amount, new bill?'); await u.press('It’s a different bill'); await u.title('$12.00 too much')
+  same(await u.counts(), [5, 3], 'it is not on the list yet'); await u.press('Pay $312.00 anyway'); await p.locator('.toast').getByText('is on your pay list').waitFor(); same(await u.counts(), [4, 4], 'counts')
+})
+test('the same number and total under another name is asked about', {}, async (p, u) => {
+  await u.title('Two prices'); await bring(p, { from: 'Corvid Roasters', no: '118', line: '312.00', total: '312.00' }); await u.title('Same bill, another name?'); await p.getByText('Corvid Coffee charged $312.00 too').waitFor()
+})
+test('a longer PDF says that only its first page was read', {}, async (p, u) => {
+  await u.title('Two prices'); same(await p.locator('.pages').count(), 0, 'nothing said about one page')
+  await bring(p, { from: 'Tall Pines', no: '9', line: '40.00', total: '40.00', pages: 3 }); await u.title('Nothing odd here'); await p.getByText('This PDF has 3 pages. Only the first was read').waitFor()
+})
+test('three bills dropped at once all arrive', {}, async (p, u) => {
+  await u.title('Two prices'); await p.locator('.pile input').setInputFiles(['quill-912-email', 'corvid-119', 'harbor-7655'].map((f) => `public/bills/${f}.pdf`))
+  await p.waitForFunction(() => document.querySelector('nav a span')?.textContent === '7')
 })
 test('dropping a PDF anywhere', {}, async (p, u) => {
   await u.title('Two prices')

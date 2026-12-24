@@ -12,7 +12,7 @@ import { Mark } from './parts/Sheet'
 
 const titles: Record<string, string> = { bills: 'Bills', pay: 'To pay', prices: 'Prices' }
 
-export function App({ onSignOut }: { onSignOut?: () => void }) {
+export function App({ onSignOut }: { onSignOut?: () => Promise<void> }) {
   const { repo, bills, failed, load, run, tell } = useBook()
   const { page } = useRoute()
   const [over, setOver] = useState(false)
@@ -22,7 +22,7 @@ export function App({ onSignOut }: { onSignOut?: () => void }) {
     setOpening(true)
     try {
       const pdf = await get(), { facts } = await openPdf(pdf)
-      const b = await run(() => repo.add(facts, pdf))
+      const b = await run(() => repo.add(facts, pdf), undefined, true)
       if (b) go(`/bills/${b.id}`)
     } catch (e) { tell(name ? `${name}: ${explain(e)}` : explain(e)) } finally { setOpening(false) }
   }, [repo, run, tell])
@@ -49,7 +49,7 @@ export function App({ onSignOut }: { onSignOut?: () => void }) {
         : !bills ? <main className="stop" aria-busy="true"><i className="blank" /><p className="sr">Opening your bills</p></main>
         : page === 'pay' ? <Pay /> : page === 'prices' ? <Prices />
         : <Bills onFiles={(f) => void onFiles(f)} onSample={() => void take('', () => fetchSample(SAMPLE))} />}
-      <footer>{repo.demo ? 'A demo, with bills from invented suppliers. In here it’s always Friday, Mar 12, 2027. Reload to start again.' : <button className="link" onClick={onSignOut}>Sign out</button>}</footer>
+      <footer>{repo.demo ? 'A demo, with bills from invented suppliers. In here it’s always Friday, Mar 12, 2027. Reload to start again.' : <button className="link" onClick={() => void onSignOut?.().catch((e) => tell(explain(e)))}>Sign out</button>}</footer>
       <AnimatePresence>
         {(over || opening) && <motion.div className="dropping" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={quick}><motion.i initial={{ y: 30, rotate: 5 }} animate={{ y: 0, rotate: -2 }} transition={quick}><b>{over ? 'Let go to read it' : 'Opening it'}</b></motion.i></motion.div>}
       </AnimatePresence>
